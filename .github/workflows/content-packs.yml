@@ -202,8 +202,34 @@ jobs:
           path: generated
           retention-days: 7
 
+  books:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ZADLY_PIPELINE_UA: ${{ vars.ZADLY_PIPELINE_UA }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Free-books catalogue (Project Gutenberg offline catalogue)
+        working-directory: pipeline
+        run: |
+          set -euo pipefail
+          # Gutenberg's own offline catalogue feed: the route Gutenberg asks
+          # automated users to take instead of the website (one file a week).
+          curl -fsSL -R --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" \
+            -o rdf-files.tar.bz2 https://www.gutenberg.org/cache/epub/feeds/rdf-files.tar.bz2
+          python -m zadly_pipeline.books --rdf rdf-files.tar.bz2 --out ../generated
+          rm rdf-files.tar.bz2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-books
+          path: generated
+          retention-days: 7
+
   release:
-    needs: [build, visa]
+    needs: [build, visa, books]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.publish) }}
     runs-on: ubuntu-24.04
     permissions:
@@ -229,4 +255,4 @@ jobs:
         run: |
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest \
             --title "Content packs $TAG" \
-            --notes "Travel guide and visa-rule packs. Visa rules: Wikipedia contributors (CC BY-SA 4.0). Text: Wikivoyage contributors (CC BY-SA 4.0), machine-translated parts marked. Facts: Wikidata (CC0). Places and offline maps: © OpenStreetMap contributors (ODbL 1.0); maps from the Protomaps basemap. Translation models: OPUS-MT (Helsinki-NLP, CC BY 4.0 / Apache-2.0)."
+            --notes "Travel guide and visa-rule packs. Visa rules: Wikipedia contributors (CC BY-SA 4.0). Text: Wikivoyage contributors (CC BY-SA 4.0), machine-translated parts marked. Facts: Wikidata (CC0). Places and offline maps: © OpenStreetMap contributors (ODbL 1.0); maps from the Protomaps basemap. Translation models: OPUS-MT (Helsinki-NLP, CC BY 4.0 / Apache-2.0). Free-books catalogue: Project Gutenberg catalogue data (public domain)."

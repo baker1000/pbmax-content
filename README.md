@@ -26,4 +26,5 @@ To build and publish by hand: Actions → content-packs → Run workflow, with
 - Facts: Wikidata, CC0.
 - Places and offline maps: © OpenStreetMap contributors, ODbL 1.0; maps from the Protomaps basemap.
 - Translation models: OPUS-MT (Helsinki-NLP), CC BY 4.0 / Apache-2.0.
+- Free-books catalogue (`books-gutenberg`): Project Gutenberg catalogue data, public domain. Only books public domain in the USA whose credited people all died at least 71 years ago; the app downloads the books themselves from the official mirror gutenberg.pglaf.org.
 - Hand-written packs in `content/packs`: CC BY 4.0 unless stated in the pack.
