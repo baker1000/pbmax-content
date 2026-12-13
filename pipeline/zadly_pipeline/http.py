@@ -37,7 +37,16 @@ class Client:
         backoff = 5.0
         for attempt in range(self.max_tries):
             self._wait()
-            r = self.session.get(url, params=params, timeout=timeout)
+            try:
+                r = self.session.get(url, params=params, timeout=timeout)
+            except (requests.ConnectionError, requests.Timeout):
+                # Runners sometimes fail to connect for a moment
+                # ("Network is unreachable"): retry instead of giving up.
+                if attempt == self.max_tries - 1:
+                    raise
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 300)
+                continue
             lagged = r.headers.get("X-Database-Lag") or (
                 r.ok and "application/json" in r.headers.get("Content-Type", "")
                 and '"maxlag"' in r.text[:300]

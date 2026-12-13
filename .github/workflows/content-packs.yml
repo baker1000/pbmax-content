@@ -100,8 +100,8 @@ jobs:
             echo "no extract; building without places"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
           fi
           read -r url mode <<<"$out"
-          curl -fsSL -A "$ZADLY_PIPELINE_UA" -o extract.osm.pbf "$url"
-          curl -fsSL -A "$ZADLY_PIPELINE_UA" -o extract.md5 "$url.md5"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" -o extract.osm.pbf "$url"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" -o extract.md5 "$url.md5"
           echo "$(cut -d' ' -f1 extract.md5)  extract.osm.pbf" | md5sum -c
           date=$(python -c "import sys; from zadly_pipeline.osm import data_date; print(data_date(sys.argv[1]) or '')" extract.osm.pbf)
           osmium tags-filter extract.osm.pbf \
