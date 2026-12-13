@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "numbers",
+      "type": "text",
+      "title": {"ar": "أرقام الطوارئ", "de": "Notrufnummern", "en": "Emergency numbers"},
+      "file": "numbers.txt"
+    }
+  ]
+}

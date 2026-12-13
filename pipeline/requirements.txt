@@ -1,0 +1,9 @@
+# Content pipeline (runs on GitHub Actions, not in the app).
+requests>=2.32          # Apache-2.0
+osmium>=4.0             # pyosmium, BSD-2-Clause
+pytest>=8               # MIT, tests only
+# Build-time machine translation (OPUS-MT). CPU wheels are enough.
+torch>=2.4              # BSD-3-Clause (plus bundled permissive)
+transformers>=4.44,<5   # Apache-2.0
+sentencepiece>=0.2      # Apache-2.0
+sacremoses>=0.1         # MIT

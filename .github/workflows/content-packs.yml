@@ -1,0 +1,197 @@
+# Builds the country travel-guide packs and publishes them, with the
+# manifest the app reads, as a release of this repository.
+#
+# Runs in this public repository so GitHub Actions minutes are free, and
+# publishes with the workflow's own GITHUB_TOKEN: no personal token needed.
+#
+# Needs one setting (Settings → Secrets and variables → Actions → Variables):
+#   variable ZADLY_PIPELINE_UA      User-Agent with contact information, as the
+#                                   Wikimedia policy requires, e.g.
+#                                   "ZadlyPackBuilder/1.0 (https://github.com/baker1000/pbmax-content)"
+name: content-packs
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Comma-separated ISO codes (empty = launch set)"
+        required: false
+      publish:
+        description: "Publish a release"
+        type: boolean
+        default: false
+      map_maxzoom:
+        description: "Highest zoom level in the offline maps (14 = street detail)"
+        required: false
+        default: "14"
+
+permissions:
+  contents: read
+
+env:
+  # Offline maps are cut with go-pmtiles (BSD-3), used here only.
+  PMTILES_VERSION: "1.31.2"
+  LAUNCH_SET: "TR,AE,EG,SA,JO,MA,MY,GE,AZ,TH,GB,DE,FR,IT,ES"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests osmium pytest
+      - run: python -m pytest -q
+        working-directory: pipeline
+
+  plan:
+    needs: test
+    runs-on: ubuntu-24.04
+    outputs:
+      countries: ${{ steps.c.outputs.countries }}
+    steps:
+      - id: c
+        env:
+          INPUT: ${{ inputs.countries }}
+        run: |
+          list="${INPUT:-$LAUNCH_SET}"
+          echo "countries=$(echo "$list" | tr -d ' ' | tr 'a-z' 'A-Z' | jq -R -c 'split(",") | map(select(test("^[A-Z]{2}$")))')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 4 # serial-ish load on Wikimedia and Geofabrik
+      matrix:
+        country: ${{ fromJson(needs.plan.outputs.countries) }}
+    env:
+      ZADLY_PIPELINE_UA: ${{ vars.ZADLY_PIPELINE_UA }}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y osmium-tool
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r pipeline/requirements.txt
+      - name: Translation cache
+        uses: actions/cache@v4
+        with:
+          path: mt-cache
+          key: mt-${{ matrix.country }}-${{ github.run_id }}
+          restore-keys: mt-${{ matrix.country }}-
+      - name: Model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: opus-mt-v1
+      - name: OpenStreetMap extract
+        id: osm
+        working-directory: pipeline
+        run: |
+          set -euo pipefail
+          if ! out=$(python -m zadly_pipeline.geofabrik "${{ matrix.country }}"); then
+            echo "no extract; building without places"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          read -r url mode <<<"$out"
+          curl -fsSL -A "$ZADLY_PIPELINE_UA" -o extract.osm.pbf "$url"
+          curl -fsSL -A "$ZADLY_PIPELINE_UA" -o extract.md5 "$url.md5"
+          echo "$(cut -d' ' -f1 extract.md5)  extract.osm.pbf" | md5sum -c
+          date=$(python -c "import sys; from zadly_pipeline.osm import data_date; print(data_date(sys.argv[1]) or '')" extract.osm.pbf)
+          osmium tags-filter extract.osm.pbf \
+            nwr/amenity=hospital,pharmacy,fast_food,food_court,marketplace,bus_station \
+            nwr/shop=supermarket nwr/railway=station,halt nwr/public_transport=station \
+            nwr/aeroway=aerodrome nwr/internet_access=wlan,yes,wifi r/admin_level=2 \
+            -o filtered.osm.pbf --overwrite
+          rm extract.osm.pbf
+          args="--osm filtered.osm.pbf"
+          [ -n "$date" ] && args="$args --osm-date $date"
+          [ "$mode" = clip ] && args="$args --clip"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+      - name: Offline map (Protomaps basemap, cut to the country)
+        if: ${{ steps.osm.outputs.args != '' }}
+        working-directory: pipeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAXZOOM: ${{ inputs.map_maxzoom || '14' }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pm
+          gh release download "v$PMTILES_VERSION" --repo protomaps/go-pmtiles \
+            --pattern "go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" --dir /tmp/pm
+          tar -xzf /tmp/pm/*.tar.gz -C /tmp/pm
+          pm=$(find /tmp/pm -type f -name pmtiles | head -1)
+          key=$(python -m zadly_pipeline.mappack latest-build)
+          python -m zadly_pipeline.mappack region --osm filtered.osm.pbf \
+            --country "${{ matrix.country }}" --out region.geojson
+          "$pm" extract "https://build.protomaps.com/$key" map.pmtiles \
+            --region=region.geojson --maxzoom="$MAXZOOM" --download-threads=4
+          python -m zadly_pipeline.mappack pack --country "${{ matrix.country }}" \
+            --pmtiles map.pmtiles --build "$key" --maxzoom "$MAXZOOM" --out ../generated
+          rm map.pmtiles
+      - name: Build packs
+        working-directory: pipeline
+        run: |
+          python -m zadly_pipeline.build --country "${{ matrix.country }}" \
+            --out ../generated --mt-cache ../mt-cache/${{ matrix.country }}.json \
+            ${{ steps.osm.outputs.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ matrix.country }}
+          path: generated
+          retention-days: 7
+
+  visa:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      ZADLY_PIPELINE_UA: ${{ vars.ZADLY_PIPELINE_UA }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - name: Visa rules per passport (Wikipedia)
+        working-directory: pipeline
+        run: python -m zadly_pipeline.visa --all --out ../generated
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-visa
+          path: generated
+          retention-days: 7
+
+  release:
+    needs: [build, visa]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.publish) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packs-*
+          path: generated
+          merge-multiple: true
+      - name: Zip packs and write the manifest
+        run: |
+          set -euo pipefail
+          tag="packs-$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          cp -r content/packs/* generated/
+          python tools/make_packs.py --src generated --dist dist \
+            --base-url "https://github.com/baker1000/pbmax-content/releases/download/$tag"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest \
+            --title "Content packs $TAG" \
+            --notes "Travel guide and visa-rule packs. Visa rules: Wikipedia contributors (CC BY-SA 4.0). Text: Wikivoyage contributors (CC BY-SA 4.0), machine-translated parts marked. Facts: Wikidata (CC0). Places and offline maps: © OpenStreetMap contributors (ODbL 1.0); maps from the Protomaps basemap. Translation models: OPUS-MT (Helsinki-NLP, CC BY 4.0 / Apache-2.0)."

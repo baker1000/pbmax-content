@@ -1,0 +1,13 @@
+{
+  "id": "emergency-basics",
+  "version": "1.0.0",
+  "category": "emergency",
+  "title": {"ar": "أرقام الطوارئ في ألمانيا", "de": "Notrufnummern in Deutschland", "en": "Emergency numbers in Germany"},
+  "description": {
+    "ar": "أهم أرقام الطوارئ والمساعدة في ألمانيا وأوروبا، تعمل بدون إنترنت.",
+    "de": "Die wichtigsten Notruf- und Hilfenummern für Deutschland und Europa, offline.",
+    "en": "The key emergency and help numbers for Germany and Europe, offline."
+  },
+  "license": "CC BY 4.0",
+  "attribution": "PowerBank Internet MAX"
+}

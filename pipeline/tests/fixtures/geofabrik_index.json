@@ -1,0 +1,110 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "asia",
+    "name": "Asia",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/asia/asia-latest.osm.pbf"
+    },
+    "parent": null
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "europe",
+    "name": "Europe",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/europe/europe-latest.osm.pbf"
+    },
+    "parent": null
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gcc-states",
+    "name": "GCC States",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/asia/gcc-states/gcc-states-latest.osm.pbf"
+    },
+    "iso3166-1:alpha2": [
+     "QA",
+     "AE",
+     "OM",
+     "BH",
+     "KW"
+    ],
+    "parent": "asia"
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "georgia",
+    "name": "Georgia",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/europe/georgia/georgia-latest.osm.pbf"
+    },
+    "iso3166-1:alpha2": [
+     "GE"
+    ],
+    "parent": "europe"
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "malaysia-singapore-brunei",
+    "name": "Malaysia, Singapore, and Brunei",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/asia/malaysia-singapore-brunei/malaysia-singapore-brunei-latest.osm.pbf"
+    },
+    "iso3166-1:alpha2": [
+     "MY",
+     "SG",
+     "BN"
+    ],
+    "parent": "asia"
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "turkey",
+    "name": "Turkey",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/europe/turkey/turkey-latest.osm.pbf"
+    },
+    "iso3166-1:alpha2": [
+     "TR"
+    ],
+    "parent": "europe"
+   },
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "us/georgia",
+    "name": "Georgia",
+    "urls": {
+     "pbf": "https://download.geofabrik.de/north-america/us/georgia/georgia-latest.osm.pbf"
+    },
+    "iso3166-2": [
+     "US-GA"
+    ],
+    "parent": "us"
+   },
+   "geometry": null
+  }
+ ]
+}
