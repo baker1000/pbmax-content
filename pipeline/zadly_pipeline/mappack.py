@@ -7,6 +7,7 @@ build server from apps, so the workflow cuts one archive per country with
 `pmtiles extract` (go-pmtiles) and the app downloads it from our release.
 
     python -m zadly_pipeline.mappack region --osm filtered.osm.pbf --country TR --out region.geojson
+    python -m zadly_pipeline.mappack region-poly --poly spain.poly --out region.geojson
     python -m zadly_pipeline.mappack latest-build            # e.g. 20261212
     python -m zadly_pipeline.mappack pack --country TR --pmtiles map.pmtiles \\
         --build 20261212 --maxzoom 14 --out ../generated
@@ -57,6 +58,31 @@ def region_geojson(rings: list[list[tuple[float, float]]]) -> dict:
             "geometry": {"type": "MultiPolygon", "coordinates": polys}}
 
 
+def poly_rings(text: str) -> list[list[tuple[float, float]]]:
+    """Outer rings of an Osmosis .poly file (Geofabrik publishes one per
+    extract); hole sections ("!name") are skipped, so the region is at most
+    slightly larger. Used when the extract's own country boundary is
+    incomplete (maritime parts cut off), e.g. ES and MY in 2026-12."""
+    lines = [ln.strip() for ln in text.splitlines()]
+    rings: list[list[tuple[float, float]]] = []
+    i = 1  # line 0 is the file's name
+    while i < len(lines):
+        name = lines[i]
+        i += 1
+        if not name or name == "END":
+            continue
+        ring: list[tuple[float, float]] = []
+        while i < len(lines) and lines[i] != "END":
+            parts = lines[i].split()
+            if len(parts) >= 2:
+                ring.append((float(parts[0]), float(parts[1])))
+            i += 1
+        i += 1  # the section's END
+        if not name.startswith("!") and ring:
+            rings.append(ring)
+    return rings
+
+
 def country_names(countries_json: pathlib.Path, iso2: str) -> dict[str, str]:
     d = json.loads(countries_json.read_text(encoding="utf-8"))
     for c in d["countries"]:
@@ -102,6 +128,9 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--osm", required=True)
     r.add_argument("--country", required=True)
     r.add_argument("--out", required=True)
+    rp = sub.add_parser("region-poly")
+    rp.add_argument("--poly", required=True)
+    rp.add_argument("--out", required=True)
     sub.add_parser("latest-build")
     pk = sub.add_parser("pack")
     pk.add_argument("--country", required=True)
@@ -114,6 +143,9 @@ def main(argv: list[str] | None = None) -> None:
     if a.cmd == "region":
         from . import osm
         rings = osm.country_boundary(a.osm, a.country.upper())
+        pathlib.Path(a.out).write_text(json.dumps(region_geojson(rings)), encoding="utf-8")
+    elif a.cmd == "region-poly":
+        rings = poly_rings(pathlib.Path(a.poly).read_text(encoding="utf-8"))
         pathlib.Path(a.out).write_text(json.dumps(region_geojson(rings)), encoding="utf-8")
     elif a.cmd == "latest-build":
         from .http import Client

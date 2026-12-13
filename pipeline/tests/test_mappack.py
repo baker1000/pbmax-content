@@ -28,3 +28,33 @@ def test_pack_layout_and_attribution(tmp_path):
     (item,) = json.loads((d / "index.json").read_text(encoding="utf-8"))["items"]
     assert item == {"id": "map", "type": "map", "file": "map.pmtiles", "title": meta["title"]}
     assert (d / "map.pmtiles").read_bytes() == b"PMTiles\x03"
+
+
+POLY = """spain
+1
+   -9.5  43.8
+   3.4   43.8
+   3.4   36.0
+   -9.5  36.0
+END
+!hole
+   0.0   40.0
+   0.1   40.0
+   0.1   40.1
+END
+canarias
+   -18.2 29.5
+   -13.3 29.5
+   -13.3 27.6
+END
+END
+"""
+
+
+def test_poly_rings_reads_outer_sections_and_skips_holes():
+    rings = mappack.poly_rings(POLY)
+    assert len(rings) == 2
+    assert rings[0][0] == (-9.5, 43.8) and len(rings[0]) == 4
+    assert rings[1][-1] == (-13.3, 27.6)
+    g = mappack.region_geojson(rings)
+    assert len(g["geometry"]["coordinates"]) == 2

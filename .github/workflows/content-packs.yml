@@ -118,17 +118,29 @@ jobs:
           rm extract.osm.pbf
           # The map region and the place clipping need the country's
           # boundary; some extracts carry it incomplete (e.g. MY in 2026-12).
-          if ! python -c "import sys; from zadly_pipeline.osm import country_boundary; country_boundary(sys.argv[1], sys.argv[2])" \
-              filtered.osm.pbf "${{ matrix.country }}"; then
-            echo "::warning::no usable boundary for ${{ matrix.country }}; building without places and map"
-            echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          # The map is cut to region.geojson: the country's boundary from the
+          # extract, or else Geofabrik's own outline of the extract.
+          # Places in a shared extract (clip) need the real boundary.
+          echo "map=1" >> "$GITHUB_OUTPUT"
+          if python -m zadly_pipeline.mappack region --osm filtered.osm.pbf \
+              --country "${{ matrix.country }}" --out region.geojson; then
+            :
+          else
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" \
+              -o extract.poly "${url%-latest.osm.pbf}.poly"
+            python -m zadly_pipeline.mappack region-poly --poly extract.poly --out region.geojson
+            if [ "$mode" = clip ]; then
+              echo "::warning::no usable boundary for ${{ matrix.country }} in a shared extract: map from the extract outline, no places"
+              echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::warning::no usable boundary for ${{ matrix.country }}: map from the extract outline"
           fi
           args="--osm filtered.osm.pbf"
           [ -n "$date" ] && args="$args --osm-date $date"
           [ "$mode" = clip ] && args="$args --clip"
           echo "args=$args" >> "$GITHUB_OUTPUT"
       - name: Offline map (Protomaps basemap, cut to the country)
-        if: ${{ steps.osm.outputs.args != '' }}
+        if: ${{ steps.osm.outputs.map == '1' }}
         working-directory: pipeline
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,8 +154,6 @@ jobs:
           tar -xzf /tmp/pm/*.tar.gz -C /tmp/pm
           pm=$(find /tmp/pm -type f -name pmtiles | head -1)
           key=$(python -m zadly_pipeline.mappack latest-build)
-          python -m zadly_pipeline.mappack region --osm filtered.osm.pbf \
-            --country "${{ matrix.country }}" --out region.geojson
           # Largest zoom whose map stays under MAP_MAX_MB: a phone download
           # and below GitHub's 2 GiB limit per release file.
           z="$MAXZOOM"
