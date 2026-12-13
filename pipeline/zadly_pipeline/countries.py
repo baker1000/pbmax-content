@@ -1,6 +1,6 @@
 """Country list bundled with the app (Wikidata, CC0).
 
-    python -m zadly_pipeline.countries --out ../mobile/assets/data/countries.json
+    python -m zadly_pipeline.countries --out ../data/countries.json
 
 For every current item with an ISO 3166-1 alpha-2 code (P297): names in the
 app languages, official languages (ISO 639-1 via P218), the ISO alpha-3 code

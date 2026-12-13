@@ -287,7 +287,7 @@ def main(argv=None) -> None:
     g.add_argument("--all", action="store_true")
     ap.add_argument("--out", required=True)
     ap.add_argument("--countries", default=str(pathlib.Path(__file__).resolve().parents[2]
-                                               / "mobile/assets/data/countries.json"))
+                                               / "data/countries.json"))
     ap.add_argument("--version", default=datetime.date.today().strftime("%Y.%m.%d"))
     a = ap.parse_args(argv)
     countries = {c["iso2"]: c for c in json.loads(pathlib.Path(a.countries).read_text(encoding="utf-8"))["countries"]}

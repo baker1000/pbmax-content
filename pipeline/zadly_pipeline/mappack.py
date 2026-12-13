@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> None:
     pk.add_argument("--pmtiles", required=True)
     pk.add_argument("--build", required=True)
     pk.add_argument("--maxzoom", type=int, required=True)
-    pk.add_argument("--countries", default=str(pathlib.Path(__file__).parents[2] / "mobile/assets/data/countries.json"))
+    pk.add_argument("--countries", default=str(pathlib.Path(__file__).parents[2] / "data/countries.json"))
     pk.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "region":

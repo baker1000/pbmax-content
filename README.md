@@ -9,6 +9,7 @@ The app reads the catalogue from
 ```
 pipeline/          builds the country packs (guide, phrases, emergency numbers,
                    places, offline map) and the visa-rule packs
+data/countries.json  country list shared with the app (Wikidata, CC0)
 content/packs/     hand-written pack sources (pack-meta.json + index.json + files)
 tools/make_packs.py  zips every pack and writes dist/manifest.json
 .github/workflows/content-packs.yml  weekly build and release (Mondays 03:17 UTC)
