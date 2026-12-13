@@ -96,9 +96,15 @@ jobs:
         working-directory: pipeline
         run: |
           set -euo pipefail
-          if ! out=$(python -m zadly_pipeline.geofabrik "${{ matrix.country }}"); then
-            echo "no extract; building without places"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          # Exit 2 = Geofabrik has no extract for this country (build the
+          # guide without places). Any other failure (network) fails the job,
+          # so the country is never published silently without its map.
+          rc=0; out=$(python -m zadly_pipeline.geofabrik "${{ matrix.country }}") || rc=$?
+          if [ "$rc" = 2 ]; then
+            echo "::warning::no Geofabrik extract for ${{ matrix.country }}; building without places and map"
+            echo "args=" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          [ "$rc" = 0 ] || exit "$rc"
           read -r url mode <<<"$out"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" -o extract.osm.pbf "$url"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -A "$ZADLY_PIPELINE_UA" -o extract.md5 "$url.md5"
@@ -110,6 +116,13 @@ jobs:
             nwr/aeroway=aerodrome nwr/internet_access=wlan,yes,wifi r/admin_level=2 \
             -o filtered.osm.pbf --overwrite
           rm extract.osm.pbf
+          # The map region and the place clipping need the country's
+          # boundary; some extracts carry it incomplete (e.g. MY in 2026-12).
+          if ! python -c "import sys; from zadly_pipeline.osm import country_boundary; country_boundary(sys.argv[1], sys.argv[2])" \
+              filtered.osm.pbf "${{ matrix.country }}"; then
+            echo "::warning::no usable boundary for ${{ matrix.country }}; building without places and map"
+            echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           args="--osm filtered.osm.pbf"
           [ -n "$date" ] && args="$args --osm-date $date"
           [ "$mode" = clip ] && args="$args --clip"
@@ -120,6 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAXZOOM: ${{ inputs.map_maxzoom || '14' }}
+          MAP_MAX_MB: "1024"
         run: |
           set -euo pipefail
           mkdir -p /tmp/pm
@@ -130,10 +144,21 @@ jobs:
           key=$(python -m zadly_pipeline.mappack latest-build)
           python -m zadly_pipeline.mappack region --osm filtered.osm.pbf \
             --country "${{ matrix.country }}" --out region.geojson
-          "$pm" extract "https://build.protomaps.com/$key" map.pmtiles \
-            --region=region.geojson --maxzoom="$MAXZOOM" --download-threads=4
+          # Largest zoom whose map stays under MAP_MAX_MB: a phone download
+          # and below GitHub's 2 GiB limit per release file.
+          z="$MAXZOOM"
+          while :; do
+            "$pm" extract "https://build.protomaps.com/$key" map.pmtiles \
+              --region=region.geojson --maxzoom="$z" --download-threads=4
+            mb=$(( $(stat -c %s map.pmtiles) / 1048576 ))
+            echo "map at zoom $z: $mb MB"
+            [ "$mb" -le "$MAP_MAX_MB" ] && break
+            [ "$z" -le 10 ] && { echo "::error::map over $MAP_MAX_MB MB even at zoom 10"; exit 1; }
+            rm map.pmtiles; z=$((z - 1))
+          done
+          [ "$z" = "$MAXZOOM" ] || echo "::warning::${{ matrix.country }} map lowered to zoom $z ($mb MB)"
           python -m zadly_pipeline.mappack pack --country "${{ matrix.country }}" \
-            --pmtiles map.pmtiles --build "$key" --maxzoom "$MAXZOOM" --out ../generated
+            --pmtiles map.pmtiles --build "$key" --maxzoom "$z" --out ../generated
           rm map.pmtiles
       - name: Build packs
         working-directory: pipeline
@@ -183,7 +208,7 @@ jobs:
       - name: Zip packs and write the manifest
         run: |
           set -euo pipefail
-          tag="packs-$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          tag="packs-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ github.run_attempt }}"
           echo "TAG=$tag" >> "$GITHUB_ENV"
           cp -r content/packs/* generated/
           python tools/make_packs.py --src generated --dist dist \

@@ -36,5 +36,6 @@ if __name__ == "__main__":
 
     got = pick_extract(Client().get_json(INDEX_URL), sys.argv[1])
     if not got:
-        sys.exit(f"no Geofabrik extract for {sys.argv[1]}")
+        print(f"no Geofabrik extract for {sys.argv[1]}", file=sys.stderr)
+        sys.exit(2)  # the workflow builds without places; other errors fail it
     print(got[0], "clip" if got[1] else "whole")
